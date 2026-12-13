@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backtrack Dojo</title>
+<style>
+  :root { --ink: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #fff; --accent: #2563eb; --sel: #f59e0b; --ok: #1b7f2a; --bad: #b42318; --stack: #fde68a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: .8rem 1rem .4rem; max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
+  .prompt { margin: 0; max-width: 64rem; line-height: 1.4; }
+  .meta { color: var(--muted); font-size: .9rem; margin-top: .3rem; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: .5rem 1rem 1.5rem; }
+  .board { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(210px, .6fr); gap: 1rem; }
+  @media (max-width: 640px) { .board { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
+  .card h2 { font-size: 1rem; margin: 0 0 .5rem; display: flex; align-items: center; gap: .4rem; }
+  .card h2 .sp { flex: 1; }
+  .bar { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-bottom: .5rem; }
+  .bar .grow { flex: 1; }
+  button { font: inherit; font-size: .92rem; padding: .35rem .7rem; border: 1px solid #b6bec8; border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); }
+  button:hover:not(:disabled) { background: #eef2f6; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, #room:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  button[aria-pressed=true] { background: #1f2328; border-color: #1f2328; color: #fff; }
+  select, input[type=text], input[type=password] { font: inherit; font-size: .92rem; padding: .3rem .4rem; border: 1px solid #b6bec8; border-radius: 6px; }
+  /* room */
+  #room { width: 100%; max-width: 560px; height: auto; display: block; margin: 0 auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .cell rect { stroke: #8b949e; stroke-width: 1.5; cursor: pointer; }
+  .cell.wall rect { fill: #3d444d; cursor: not-allowed; }
+  .cell.dirty rect { fill: #f3efe6; }
+  .cell.clean rect { fill: #e3f4e6; }
+  .cell.onstack rect { fill: var(--stack); }
+  .cell.cur rect { stroke: var(--sel); stroke-width: 5; }
+  .cell.never rect { fill: #fbd5d0; }
+  .cell.bounce rect { stroke: var(--bad); stroke-width: 5; animation: shake .35s; }
+  .cell.press rect { stroke: var(--accent); stroke-width: 6; }
+  .cell text { font-size: 13px; fill: #57606a; pointer-events: none; text-anchor: start; }
+  .cell.wall text { fill: #c9d1d9; }
+  .dust { fill: #a39274; pointer-events: none; }
+  .axis { font-size: 14px; fill: var(--muted); text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+  .robot { pointer-events: none; }
+  .gedge { stroke: #2563eb; stroke-width: 3; opacity: .55; pointer-events: none; }
+  .gnode { fill: #fff; stroke: #2563eb; stroke-width: 2.5; pointer-events: none; }
+  #overBtn { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .trail { fill: none; stroke: #b7791f; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: .55; pointer-events: none; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .hint { color: var(--muted); font-size: .85rem; margin: .4rem 0 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .82rem; color: var(--muted); margin-top: .4rem; }
+  .legend i { display: inline-block; width: .9rem; height: .9rem; border: 1px solid #8b949e; border-radius: 2px; vertical-align: -2px; margin-right: .25rem; }
+  /* stack */
+  .vstack { display: flex; flex-direction: column; gap: .3rem; min-height: 10rem; background: #f8fafc; border-radius: 8px; padding: .45rem; }
+  .vstack .row { display: flex; align-items: center; gap: .4rem; min-height: 2rem; flex-wrap: wrap; }
+  .vstack .tag { font-size: .72rem; color: var(--muted); width: 2.4rem; text-align: right; flex: none; }
+  .sq { min-width: 2.6rem; padding: .15rem .4rem; border: 2px solid #333; border-radius: 6px; font-weight: 700; text-align: center; background: var(--stack); }
+  .sq.top { outline: 4px solid var(--sel); outline-offset: 1px; }
+  #backBtn { padding: .2rem .5rem; font-size: .82rem; white-space: nowrap; }
+  #backBtn:not(:disabled) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .empty { color: var(--muted); font-size: .85rem; font-style: italic; }
+  .stats { font-size: .9rem; margin: .6rem 0 0; line-height: 1.5; }
+  /* feedback, playback, submit: same as the other dojos */
+  #feedback { margin-top: .6rem; }
+  .fb { border-radius: 8px; padding: .55rem .7rem; margin-bottom: .45rem; font-size: .92rem; line-height: 1.35; }
+  .fb.ok { background: #e8f5ea; color: var(--ok); } .fb.bad { background: #fdecea; color: var(--bad); } .fb.info { background: #eef2f6; color: var(--ink); }
+  #playback { display: none; margin-bottom: 1rem; }
+  body.pb #playback { display: block; }
+  body.pb .editonly { display: none !important; }
+  body:not(.pb) .pbonly { display: none !important; }
+  .scrub { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .scrub input[type=range] { flex: 1; min-width: 10rem; }
+  #steplog { max-height: 14rem; overflow: auto; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .88rem; border-top: 1px solid var(--line); }
+  #steplog li { padding: .2rem .35rem; border-bottom: 1px solid #eef0f2; cursor: pointer; display: flex; gap: .5rem; }
+  #steplog li .t { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.2rem; }
+  #steplog li.cur { background: #e8f0fe; } #steplog li.future { color: #9aa4af; } #steplog li.x span:last-child { color: var(--bad); }
+  .narr { margin-top: .5rem; padding: .5rem .7rem; border-left: 4px solid var(--accent); background: #f3f7ff; border-radius: 6px; min-height: 2.4rem; }
+  body:not(.demo) .narr { display: none; }
+  body.demo #steplog, body.demo #pbInfo { display: none; }
+  .banner { background: #fff7e0; border: 1px solid #f2d38a; border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; font-size: .92rem; }
+  .summary { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem; font-size: .9rem; margin: .5rem 0; }
+  .summary dt { color: var(--muted); } .summary dd { margin: 0; }
+  .warn { color: var(--bad); font-weight: 600; }
+  #controls { margin-top: 1rem; }
+  #testReport { margin-bottom: 1rem; border-color: var(--accent); }
+  #testReport h2 .score { font-size: 1.5rem; }
+  #submitBox { margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .65rem; }
+  #submitBox h3 { margin: 0 0 .45rem; font-size: 1rem; }
+  #submitBox label { display: block; font-size: .9rem; margin-bottom: .2rem; }
+  #submitBox input[type=text] { width: 100%; max-width: 30rem; }
+  #submitBox textarea { width: 100%; font: .85rem ui-monospace, Menlo, monospace; padding: .4rem; border: 1px solid #b6bec8; border-radius: 6px; resize: vertical; }
+  #submitBox .row { display: flex; gap: .5rem; margin-top: .4rem; flex-wrap: wrap; }
+  #nameInput.need { border-color: var(--bad); outline: 2px solid #f5c2bd; }
+  .wm { font-size: 30px; fill: #1f2328; opacity: .09; text-anchor: middle; pointer-events: none; font-weight: 700; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 1rem; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Backtrack Dojo</h1>
+  <p class="prompt">A robot vacuum cleans this room with a <b>depth-first search with backtracking</b>, the same recursive DFS we ran on graphs in class. Carry out the search yourself, one step at a time.
+    Think of each open square as a <b>vertex</b>; two open squares that share a side (up, down, left, right, no diagonals) are <b>connected</b>. Walls are not part of the graph. Cleaned squares are the search's <b>breadcrumbs</b>.
+    <b>Going deeper:</b> from the robot's square, move it to any neighboring square that has not been cleaned yet (a new recursive call).
+    <b>Backtracking:</b> when the robot's square has no such neighbor, its call returns and the recursion <b>unwinds</b>: step the robot back to the square it came from.
+    The search is over when the call on the <b>start</b> square returns.</p>
+  <p class="prompt" id="modeNote" hidden style="margin-top:.4rem"><b>Exam mode:</b> the page does <b>not</b> tell you when a step is wrong, and it does not show the call stack. Keep track of the robot's path yourself. When the call on the start square has returned, press <b>The search is over</b>.</p>
+  <div class="meta" id="meta"></div>
+</header>
+
+<div class="wrap">
+  <div class="card" id="playback">
+    <div class="banner" id="pbBanner"></div>
+    <div class="scrub">
+      <button id="pbFirst" title="Start" aria-label="Start">⏮</button>
+      <button id="pbPrev" title="Back one step" aria-label="Back one step">◀</button>
+      <button id="pbPlay">▶ Play</button>
+      <button id="pbNext" title="Forward one step" aria-label="Forward one step">▶</button>
+      <button id="pbLast" title="Final answer" aria-label="Final answer">⏭</button>
+      <input type="range" id="pbRange" min="0" max="0" value="0" aria-label="Step">
+      <label class="meta" style="margin:0">Speed <select id="pbSpeed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select></label>
+    </div>
+    <div class="meta" id="pbInfo"></div>
+    <div class="narr" id="narr" aria-live="polite"></div>
+    <div id="pbSummary"></div>
+    <ul id="steplog"></ul>
+    <div class="bar" style="margin-top:.6rem"><span class="grow"></span><button id="pbContinue" class="pbonly">Keep working from this step</button></div>
+  </div>
+
+  <div class="banner" id="testBar" hidden><b>Self-test.</b> No hints, Check or answers until the search is over (or you end the test); then you get a report. <button id="endTestBtn" title="Stop here and see the report">End test</button></div>
+  <div class="card" id="testReport" hidden></div>
+
+  <div class="board">
+    <section class="card">
+      <div class="bar">
+        <span class="bar editonly" id="practiceBar" style="margin:0">
+          <label>Room size <select id="sizeSel"></select></label>
+          <button id="newRoomBtn">New room</button>
+          <button id="testBtn" title="A fresh room with no hints, Check or answers until you finish, then a report on how you did">Test me</button>
+        </span>
+        <span class="grow"></span>
+        <button id="graphBtn" aria-pressed="false" title="Draw the room as the graph the search runs on: a vertex on every open square, an edge between neighbors">Show as graph</button>
+      </div>
+      <svg id="room" role="application" tabindex="0" aria-label="Room"></svg>
+      <div class="legend"><span><i style="background:#f3efe6"></i>not cleaned</span><span id="legStack"><i style="background:#fde68a"></i>on the call stack</span><span><i style="background:#e3f4e6"></i>cleaned, call returned</span><span><i style="background:#3d444d"></i>wall</span></div>
+      <p class="hint editonly">Click a square next to the robot to move there, or use the arrow keys. To step back, click the square the robot came from<span id="hintStack">, or press the step back button on the call stack</span>.</p>
+    </section>
+
+    <section class="card">
+      <h2>Call stack</h2>
+      <div class="vstack" id="stack" aria-label="Call stack, top first"></div>
+      <div class="stats" id="stats" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <div class="card" id="controls">
+    <div class="bar editonly">
+      <button id="undoBtn" title="Undo (⌘Z / Ctrl+Z)">↶ Undo</button>
+      <button id="resetBtn">Start over</button>
+      <span class="grow"></span>
+      <button id="demoBtn" title="A link that plays a correct run in this room">Demo link…</button>
+      <button id="checkBtn">Check</button>
+      <button id="showAnsBtn" aria-pressed="false" title="Mark the squares the robot can never reach, and show how many steps a full search takes">Show answer</button>
+      <button id="submitBtn" class="primary">Submit…</button>
+    </div>
+    <div id="feedback" aria-live="polite"></div>
+    <div id="submitBox" hidden>
+      <h3>Submit your answer</h3>
+      <label for="nameInput">Your name, as it appears in Canvas</label>
+      <input type="text" id="nameInput" autocomplete="name">
+      <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
+      <p id="submitWarn" class="warn"></p>
+      <button id="makeLinkBtn" class="primary">Create my submission link</button>
+      <div id="linkArea" hidden>
+        <p>Copy this link and paste it into your Canvas answer. It records your room and every step you took, with timing, so your instructor can play it back.</p>
+        <textarea id="submitLink" rows="4" readonly></textarea>
+        <div class="row"><button id="copyBtn" class="primary">Copy link</button><button id="openLinkBtn">Open playback</button></div>
+        <p class="meta" id="copyMsg"></p>
+      </div>
+    </div>
+  </div>
+</div>
+<footer>COMP 220 · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
+
+<script src="dojo-core.js?v=2"></script>
+<script src="bt-core.js?v=2"></script>
+<script>
+(function () {
+'use strict';
+var esc = DOJO.esc, fmtT = DOJO.fmtT;
+function $(id) { return document.getElementById(id); }
+
+/* ================= link ================= */
+var Q = {};
+function buildHash(extra) { return DOJO.buildHash(Object.assign({}, Q, extra || {}), BT.FIELDS, BT.seal); }
+/* Exam work is also kept in this browser, because inside a Canvas iframe a
+   reload or moving between quiz questions reloads the original link.      */
+function workKey(q) { return 'bt_work|' + q.s + '|' + q.n + '|' + (q.g || '') + '|' + (q.lock || '') + '|' + (q.per || ''); }
+function exam() { return !!(Q.lock || Q.per); }
+function saveHash() {
+  var h = buildHash(); history.replaceState(null, '', h);
+  if (!playback && exam()) { try { localStorage.setItem(workKey(Q), h); } catch (e) {} }
+}
+
+/* ================= state ================= */
+var instructor = false, playback = false, demo = false, demoBad = false, G, ops = [], RP, view = 0, lastT = Date.now();
+var speed = 1, playTimer = null, showAns = false, sealBad = false, sealDropped = false, restored = false, bounceV = null, bounceTimer = null, pressV = null;
+var graphOn = false;
+function cur() { return RP.states[view]; }
+/* free mode (exam links, a self-test until it ends): wrong steps are not
+   refused, and the call stack is hidden from the student                 */
+function free() { return RP.free && !(Q.test === '1' && testEndIndex() >= 0); }
+function hideStack() { return free() && !playback && !instructor; }
+function secs(x) { return fmtT(Math.round(x)); }
+
+function load() {
+  Q = DOJO.readHash(location.hash);
+  demo = Q.demo === '1'; demoBad = demo && !BT.demoOk(Q);
+  if (demoBad) demo = false;
+  if (Q.demo) { delete Q.demo; delete Q.dz; }
+  playback = Q.p === '1' || demo;
+  restored = false;
+  if (!playback && exam() && !Q.a && !Q.name && !Q.r) {
+    var saved = null; try { saved = localStorage.getItem(workKey(Object.assign({}, Q, { n: String(BT.clampN(Q.n)) }))); } catch (e) {}
+    var R2 = saved ? DOJO.readHash(saved) : null;
+    if (R2 && (R2.r || R2.name) && BT.sealOk(R2)) { Q = R2; restored = !!R2.name; }
+  }
+  if (!playback && Q.per && !Q.r && !Q.name) Q.r = DOJO.practiceSeed();
+  if (!playback && !Q.t0) Q.t0 = Date.now().toString(36);
+  if (!Q.s && !Q.g) { Q.s = DOJO.practiceSeed(); Q.n = Q.n || '5'; }
+  if (!Q.v) Q.v = '1';
+  if (!Q.g) Q.n = String(BT.clampN(Q.n));
+  G = BT.roomOf(Q);
+  sealBad = !BT.sealOk(Q); sealDropped = false;
+  if (sealBad && !playback && Q.a) { delete Q.a; sealDropped = true; }
+  ops = demo ? BT.demoRun(G) : BT.decodeOps(Q.a);
+  RP = BT.replay(G, ops, !demo && BT.freeOf(Q));
+  view = demo ? 0 : ops.length;
+  var sumDt = ops.reduce(function (t, o) { return t + o.dt; }, 0), t0ms = Q.t0 ? parseInt(Q.t0, 36) : NaN;
+  lastT = !isNaN(t0ms) && t0ms + sumDt * 1000 <= Date.now() ? t0ms + sumDt * 1000 : Date.now();
+  showAns = false; stopPlay();
+  $('submitBox').hidden = true; $('linkArea').hidden = true;
+  document.body.classList.toggle('pb', playback);
+  document.body.classList.toggle('demo', demo);
+  if (!playback) saveHash();
+  setupChrome(); renderAll(); renderReport();
+  $('feedback').innerHTML = '';
+  if (restored) $('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn">Start fresh</button></div>';
+  if (sealDropped) $('feedback').innerHTML = '<div class="fb bad">The steps in this link were edited by hand, so they were not loaded. Start from the beginning.</div>';
+  if (demoBad) $('feedback').innerHTML = '<div class="fb bad">This demo link is not valid (it was edited, or it points at an exam room), so here is the exercise instead.</div>';
+  if (demo) setTimeout(function () { if (demo && !playTimer && view === 0) $('pbPlay').click(); }, 1200);
+}
+document.addEventListener('click', function (ev) {
+  if (ev.target.id === 'freshBtn') {
+    try { localStorage.removeItem(workKey(Q)); } catch (e) {}
+    var base = {}; ['v', 's', 'n', 'g', 'lock', 'per'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
+    Q = base; history.replaceState(null, '', buildHash()); load();
+  }
+  if (ev.target.id === 'againBtn') startTest();
+});
+function testEndIndex() {   // number of moves when the test ended, or -1
+  for (var i = 0; i < ops.length; i++) if ((ops[i].op === 'e' && !ops[i].x) || RP.states[i + 1].done) return i + 1;
+  return -1;
+}
+function testing() { return Q.test === '1' && !playback && testEndIndex() < 0; }
+function canSeeAnswers() { return instructor || demo || (DOJO.isPracticeSeed(Q) && !testing()); }
+
+function setupChrome() {
+  $('keyLink').parentNode.style.display = exam() && !playback && !instructor ? 'none' : '';
+  $('practiceBar').style.display = exam() || Q.g || testing() ? 'none' : '';
+  $('testBtn').style.display = Q.test === '1' ? 'none' : '';
+  $('testBar').hidden = !testing();
+  ['checkBtn', 'showAnsBtn'].forEach(function (id) { $(id).style.display = canSeeAnswers() ? '' : 'none'; });
+  $('demoBtn').style.display = canSeeAnswers() && !exam() ? '' : 'none';
+  if (!canSeeAnswers()) showAns = false;
+  $('modeNote').hidden = !hideStack();
+  $('legStack').style.display = $('hintStack').style.display = hideStack() ? 'none' : '';
+  var sel = $('sizeSel'); sel.innerHTML = '';
+  for (var k = 4; k <= 8; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k + ' × ' + k; if (String(k) === Q.n) o.selected = true; sel.appendChild(o); }
+  if (document.activeElement !== $('nameInput')) $('nameInput').value = Q.name || '';
+  if (!playback && exam()) $('nameInput').placeholder = 'Required';
+  var meta = [];
+  if (Q.name) meta.push('Student: <b>' + esc(Q.name) + '</b>');
+  meta.push((Q.g ? 'Given room' : 'Room <code>' + esc(Q.s) + '</code>') + ', ' + G.side + ' × ' + G.side + ', start at <b>' + BT.name(G, G.start) + '</b>');
+  if (exam()) meta.push('exam mode');
+  if (instructor) meta.push('instructor view');
+  $('meta').innerHTML = meta.join(' · ');
+  $('pbContinue').style.display = exam() ? 'none' : '';
+  if (demo) {
+    $('pbBanner').innerHTML = '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">Demo: a correct run</div>Depth-first search with backtracking, trying the neighbors in the order up, right, down, left. Pause, step with ◀ ▶, or drag the slider at any time.';
+    document.title = 'Backtrack Dojo demo';
+  } else if (playback) {
+    var when = DOJO.toDate(Q.at);
+    $('pbBanner').innerHTML = '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">' + (Q.name ? esc(Q.name) : '<i style="color:var(--bad)">(no name given)</i>') + '</div>' +
+      '<b>Playback</b> of a submitted answer' + (Q.test === '1' ? ' (a self-test from Test me)' : '') + (when ? ', submitted ' + when.toLocaleString() : '') + '. Step through it with the controls; this view is read-only.' +
+      (!exam() ? '<div class="fb info" style="margin:.5rem 0 0">Practice-mode link (no <code>lock=1</code>): not taken from an exam link.</div>' : '') +
+      (sealBad ? '<div class="fb bad" style="margin:.5rem 0 0"><b>⚠ This link was edited after it was created.</b> Its steps, times and answer may not be what the student actually did in the page.</div>' : '');
+    document.title = (Q.name || 'No name') + ' · Backtrack Dojo answer';
+  } else document.title = 'Backtrack Dojo';
+}
+
+/* ================= moves ================= */
+function attempt(op) {
+  if (playback) return false;
+  var s = cur(), j = BT.judge(G, s, op, free()), tip = j && canSeeAnswers() ? tipFor(s, j) : '';
+  if (j) op.x = true;
+  record(op);
+  if (j) {
+    bounceV = op.v != null ? op.v : BT.top(s);
+    $('feedback').innerHTML = '<div class="fb bad">✗ ' + esc(j.msg) + '</div>' + tip;
+    clearTimeout(bounceTimer); bounceTimer = setTimeout(function () { bounceV = null; renderAll(); }, 500);
+    renderAll();
+    return false;
+  }
+  return true;
+}
+/* practice hints, like the other dojos' "did you mean / perhaps" lines */
+function tipFor(s, j) {
+  var t = BT.top(s), fresh = BT.freshNb(G, s, t), b = BT.below(s);
+  if (j.cat === 'early' && fresh.length) return '<div class="fb info">💡 Perhaps you should <b>move to ' + fresh.map(function (v) { return BT.name(G, v); }).join('</b> or <b>') + '</b>? The search goes deeper before ' + BT.name(G, t) + '\'s call returns.</div>';
+  if ((j.cat === 'revisit' || j.cat === 'far' || j.cat === 'notparent') && !fresh.length)
+    return '<div class="fb info">💡 Did you mean to <b>step back' + (b >= 0 ? ' to ' + BT.name(G, b) : '') + '</b>? ' + BT.name(G, t) + ' has no neighbor left to clean, so its call returns' + (b >= 0 ? ' to the square it came from.' : ': press the button on the call stack to end the search.') + '</div>';
+  return '';
+}
+function record(op) {
+  var now = Date.now(); op.dt = Math.max(0, Math.round((now - lastT) / 100) / 10); lastT = now;   // seconds, to a tenth
+  ops.push(op);
+  RP = BT.replay(G, ops, BT.freeOf(Q)); view = ops.length;
+  Q.a = BT.encodeOps(ops); saveHash();
+  $('linkArea').hidden = true; $('feedback').innerHTML = '';
+  if (Q.test === '1' && !op.x && (op.op === 'e' || cur().done) && testEndIndex() === ops.length) { setupChrome(); renderAll(); renderReport(); }
+  else if (cur().done && !op.x && (op.op === 'f' || op.op === 'd')) $('feedback').innerHTML = '<div class="fb info">' + (op.op === 'd' ? 'You ended the search. ' : 'The call on the start square has returned: the search is over. ') + (canSeeAnswers() ? 'Press Check, or Submit.' : 'Submit when you are ready (Undo if you ended it by mistake).') + '</div>';
+  if (!$('submitBox').hidden) submitWarn();
+  renderAll();
+}
+/* a click (or arrow key) on square v: the square the robot came from means
+   "step back"; anything else is a move there */
+function cellAction(v) {
+  var s = cur(); if (s.done || v === BT.top(s)) { if (s.done) attempt({ op: 'p', v: v }); return; }
+  attempt(v === BT.below(s) ? { op: 'f', v: v } : { op: 'p', v: v });
+}
+
+/* ================= rendering ================= */
+var svg = $('room'), NS = 'http://www.w3.org/2000/svg', C = 72, M = 26;
+function el(tag, attrs, parent, text) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+function xy(v) { var p = BT.rc(G, v); return { x: M + p.c * C, y: M + p.r * C }; }
+function renderRoom() {
+  var s = cur(), n = G.side, W = M + n * C + 6, t = BT.top(s);
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + W); svg.innerHTML = '';
+  for (var i = 0; i < n; i++) {
+    el('text', { class: 'axis', x: M + i * C + C / 2, y: M / 2 }, svg, String.fromCharCode(65 + i));
+    el('text', { class: 'axis', x: M / 2, y: M + i * C + C / 2 }, svg, i + 1);
+  }
+  var words = [];
+  for (var v = 0; v < G.N; v++) {
+    var p = xy(v), on = !hideStack() && !s.done && s.stack.indexOf(v) >= 0;
+    var st = G.wall[v] ? 'wall' : on ? 'onstack' : s.vis[v] ? 'clean' : 'dirty';
+    if (showAns && !G.wall[v] && !G.reach[v]) st += ' never';
+    var g = el('g', { class: 'cell ' + st + (v === t && !s.done ? ' cur' : '') + (v === bounceV ? ' bounce' : '') + (v === pressV ? ' press' : ''), 'data-v': v }, svg);
+    el('rect', { x: p.x, y: p.y, width: C, height: C, rx: 4 }, g);
+    el('text', { x: p.x + 5, y: p.y + 16 }, g, BT.name(G, v));
+    if (st.indexOf('dirty') === 0) [[.3, .55], [.55, .4], [.7, .7], [.42, .78]].forEach(function (d) { el('circle', { class: 'dust', cx: p.x + d[0] * C, cy: p.y + d[1] * C, r: 2.2 }, g); });
+    words.push(BT.name(G, v) + ' ' + (G.wall[v] ? 'wall' : on ? 'on the call stack' : s.vis[v] ? 'cleaned' : 'not cleaned'));
+  }
+  if (graphOn) {
+    for (var a = 0; a < G.N; a++) G.nb[a].forEach(function (b) { if (b > a) { var pa = xy(a), pb = xy(b); el('line', { class: 'gedge', x1: pa.x + C / 2, y1: pa.y + C / 2, x2: pb.x + C / 2, y2: pb.y + C / 2 }, svg); } });
+    for (var u = 0; u < G.N; u++) if (!G.wall[u]) { var pu = xy(u); el('circle', { class: 'gnode', cx: pu.x + C / 2, cy: pu.y + C / 2, r: 7 }, svg); }
+  }
+  if (s.stack.length > 1 && !hideStack() && !s.done) el('polyline', { class: 'trail', points: s.stack.map(function (v) { var p = xy(v); return (p.x + C / 2) + ',' + (p.y + C / 2); }).join(' ') }, svg);
+  var rp = xy(t >= 0 ? t : G.start), cx = rp.x + C / 2, cy = rp.y + C / 2 + 4, rg = el('g', { class: 'robot' }, svg);
+  el('circle', { cx: cx, cy: cy, r: C * .27, fill: s.done ? '#8b949e' : '#1f2328' }, rg);
+  el('circle', { cx: cx, cy: cy, r: C * .1, fill: s.done ? '#d0d7de' : '#34d399' }, rg);
+  if (playback && !demo && Q.name) el('text', { class: 'wm', x: W / 2, y: W / 2, transform: 'rotate(-24 ' + W / 2 + ' ' + W / 2 + ')' }, svg, Q.name + (DOJO.toDate(Q.at) ? ' · ' + DOJO.toDate(Q.at).toLocaleDateString() : ''));
+  svg.setAttribute('aria-label', 'Room, ' + n + ' by ' + n + '. Robot on ' + BT.name(G, t >= 0 ? t : G.start) + '. ' + words.join(', '));
+}
+function renderBoard() {
+  var s = cur(), st = s.stack.slice().reverse(), h = '';
+  if (hideStack()) h = '<div class="row"><span class="empty">Hidden in exam mode: keep track of the robot\'s path yourself.</span></div>' +
+    '<div class="row"><button id="overBtn"' + (s.done ? ' disabled' : '') + ' title="Press when the call on the start square has returned">The search is over</button></div>' + (s.done ? '<div class="row"><span class="empty">You ended the search.</span></div>' : '');
+  else if (!st.length || s.done) h = '<div class="row"><span class="empty">' + (st.length > 1 ? 'the search was ended with ' + st.length + ' calls still on the stack' : 'empty: the search is over') + '</span></div>';
+  if (!hideStack() && !s.done) st.forEach(function (v, i) {
+    h += '<div class="row"><span class="tag">' + (i === 0 ? 'robot' : i === st.length - 1 ? 'start' : '') + '</span><span class="sq' + (i === 0 ? ' top' : '') + '">' + BT.name(G, v) + '</span>' +
+      (i === 0 ? '<button id="backBtn" title="The call on this square returns: the robot steps back to the square below"' + (playback ? ' disabled' : '') + '>' + (st.length > 1 ? 'step back to ' + BT.name(G, st[1]) + ' ↩' : 'return: search over ↩') + '</button>' : '') + '</div>';
+  });
+  $('stack').innerHTML = h;
+  var cleaned = s.vis.filter(Boolean).length, live = BT.liveMoves(ops, view).filter(function (i) { return ops[i].op === 'p' || ops[i].op === 'f' || ops[i].op === 'd'; }).length;
+  $('stats').innerHTML = 'Squares cleaned: <b>' + cleaned + '</b><br>Steps taken: <b>' + live + '</b>' +
+    (showAns ? '<br>Reachable squares: <b>' + G.k + '</b> (a full search takes 2 × ' + G.k + ' − 1 = <b>' + (2 * G.k - 1) + '</b> steps)' + (G.open > G.k ? '<br><span class="warn">' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's' : '') + ' can never be reached</span> (shaded red)' : '') : '');
+  $('undoBtn').disabled = !RP.undoable[ops.length];
+  $('showAnsBtn').setAttribute('aria-pressed', showAns ? 'true' : 'false');
+  $('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
+}
+function narrate(k) {
+  if (!demo) return '';
+  if (k === 0) return 'The robot starts on <b>' + BT.name(G, G.start) + '</b>. That square is cleaned and its call is on the stack.';
+  var o = ops[k - 1], before = RP.states[k - 1], after = RP.states[k], t = BT.top(before);
+  if (o.op === 'p') return '<b>' + BT.name(G, o.v) + '</b> is next to ' + BT.name(G, t) + ' and has not been cleaned, so the robot moves there: a new call goes on the stack.';
+  if (after.done) return 'Back on the start square with nothing left to clean around it: the first call returns and the search is over. ' + G.k + ' squares cleaned in ' + ops.length + ' steps (2 × ' + G.k + ' − 1).';
+  return '<b>' + BT.name(G, t) + '</b> has no neighbor left to clean, so its call returns: the robot steps back to <b>' + BT.name(G, BT.top(after)) + '</b>, the square it came from' + (BT.freshNb(G, after, BT.top(after)).length ? ', which still has a neighbor to try.' : '.');
+}
+function renderPlayback() {
+  if (!playback) return;
+  var rng = $('pbRange'); rng.max = ops.length; rng.value = view;
+  var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
+  var tot = Q.t0 && Q.at ? Math.max(0, Math.round((parseInt(Q.at, 36) - parseInt(Q.t0, 36)) / 1000)) : null;
+  $('pbInfo').textContent = 'Step ' + view + ' of ' + ops.length + ' · elapsed ' + secs(times[view]) + ' of ' + secs(times[ops.length]) + (tot != null ? ' · submitted at ' + fmtT(tot) : '');
+  var lis = '<li data-k="0" class="' + (view === 0 ? 'cur' : '') + '"><span class="t">0:00</span><span>Start on ' + BT.name(G, G.start) + '</span></li>';
+  ops.forEach(function (o, i) {
+    var k = i + 1, w = RP.why[i], what = esc(BT.describe(G, o));
+    if (o.op === 'f' && !o.x && !o.forged) what += RP.states[k].done ? ': search over' : ' to ' + BT.name(G, BT.top(RP.states[k]));
+    if (RP.mark[i]) what += ' <b class="warn">⚠ mistake: ' + BT.MISTAKE_TEXT[RP.mark[i]] + '</b>';
+    if (o.x) what = '✗ refused: ' + what + ' (' + esc(w) + ')';
+    else if (o.forged) what = '⚠ impossible move: ' + what + ' (' + esc(w) + ')';
+    lis += '<li data-k="' + k + '" class="' + (k === view ? 'cur' : k > view ? 'future' : '') + (o.x || o.forged ? ' x' : '') + '"><span class="t">' + secs(times[k]) + '</span><span>' + what + '</span></li>';
+  });
+  var log = $('steplog'); log.innerHTML = lis;
+  var c = log.querySelector('li.cur'); if (c) { var top = c.offsetTop - log.offsetTop; if (top < log.scrollTop || top > log.scrollTop + log.clientHeight - 30) log.scrollTop = top - 60; }
+  $('pbPrev').disabled = $('pbFirst').disabled = view === 0;
+  $('pbNext').disabled = $('pbLast').disabled = view === ops.length;
+  $('narr').innerHTML = narrate(view);
+}
+function mistakeText(A, liveOnly) {
+  var m = liveOnly ? A.liveMistakes : A.mistakes, n = liveOnly ? A.nLiveMistakes : A.nMistakes;
+  var parts = BT.MISTAKES.filter(function (c) { return m[c]; }).map(function (c) { return BT.MISTAKE_TEXT[c] + ' ×' + m[c]; });
+  return n ? '<span class="warn">' + n + '</span> (' + parts.join(', ') + ')' + (!liveOnly && A.nLiveMistakes < A.nMistakes ? ' · ' + (A.nMistakes - A.nLiveMistakes) + ' undone' : '') : '<b style="color:var(--ok)">none</b>';
+}
+function resultText(A) {
+  if (!A.done) return '<span class="warn">not finished</span>: ' + A.steps + ' steps taken, ' + A.cleaned + ' of ' + A.k + ' reachable squares cleaned';
+  if (A.perfect) return '<b style="color:var(--ok)">✓ a correct search</b>: all ' + A.k + ' reachable squares cleaned in ' + A.total + ' steps (2 × ' + A.k + ' − 1)';
+  return (A.missed ? '<b class="warn">✗ ' + A.missed + ' reachable square' + (A.missed > 1 ? 's' : '') + ' never cleaned</b> (' + A.cleaned + ' of ' + A.k + ')' : 'all ' + A.k + ' reachable squares cleaned') +
+    ', ' + A.steps + ' steps (a correct search takes ' + A.total + ')';
+}
+function refusedText(A) {
+  var parts = BT.CATS.filter(function (c) { return A.refused[c]; }).map(function (c) { return BT.CAT_TEXT[c] + ' ×' + A.refused[c]; });
+  return A.nRefused ? A.nRefused + ' (' + parts.join(', ') + ')' : '<b style="color:var(--ok)">none</b>';
+}
+function renderReport() {
+  var k = testEndIndex(), box = $('testReport');
+  if (Q.test !== '1' || playback || k < 0) { box.hidden = true; return; }
+  var A = BT.analyze(location.href.split('#')[0] + buildHash({ a: BT.encodeOps(ops.slice(0, k)) })), rows = [];
+  function row(a, b) { rows.push('<dt>' + a + '</dt><dd>' + b + '</dd>'); }
+  row('Result', resultText(A));
+  row('Mistakes', mistakeText(A));
+  row('Refused moves', refusedText(A));
+  if (A.undos || A.restarts) row('Undos / start overs', A.undos + ' / ' + A.restarts);
+  row('Time', secs(A.seconds));
+  box.innerHTML = '<h2>Test report <span class="sp"></span><span class="score">' + Math.round(100 * A.score) + '%</span></h2>' +
+    '<p class="meta" style="margin:0 0 .3rem">Scored like the exam: the share of reachable squares cleaned, lowered by wasted moves. During the test the page let wrong steps happen without telling you, as it does in an exam; mistakes are reported to your instructor.</p>' +
+    '<dl class="summary">' + rows.join('') + '</dl><p class="hint">Check, Show answer and the hints are back on for this room. <b>Test me</b> again for a fresh room.</p>' +
+    '<div class="bar" style="margin:0"><button id="againBtn" class="primary">Test me again</button></div>';
+  box.hidden = false; box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function renderSummary() {
+  if (!playback || demo) { $('pbSummary').innerHTML = ''; return; }
+  var A = BT.analyze(location.href), rows = [];
+  function row(k, v) { rows.push('<dt>' + k + '</dt><dd>' + v + '</dd>'); }
+  row('Result', resultText(A));
+  row('Score', Math.round(100 * A.score) + '% (squares cleaned ' + Math.round(100 * A.coverage) + '% × directness ' + Math.round(100 * A.efficiency) + '%)');
+  if (A.free) row('Mistakes', mistakeText(A));
+  row('Refused moves', refusedText(A) + (A.undos ? ' · undos: ' + A.undos : '') + (A.restarts ? ' · start overs: ' + A.restarts : ''));
+  if (A.test) row('Self-test', A.testEndAt !== null ? 'ended at ' + secs(A.testEndAt) : A.done ? 'finished' : 'not ended');
+  row('Time', secs(A.seconds) + (A.total_s != null ? ' working · ' + fmtT(A.total_s) + ' from first open to submit' : ''));
+  if (A.meanMoveWait !== null) row('Avg. pause', 'before a move ' + A.meanMoveWait.toFixed(1) + 's, before a step back ' + (A.meanBackWait !== null ? A.meanBackWait.toFixed(1) + 's' : '–'));
+  row('Deepest call stack', A.maxDepth + ' squares');
+  if (A.forged) row('⚠', '<span class="warn">' + A.forged + ' impossible move' + (A.forged > 1 ? 's' : '') + ' in the link</span>');
+  $('pbSummary').innerHTML = '<dl class="summary">' + rows.join('') + '</dl>';
+}
+function renderAll() { renderRoom(); renderBoard(); renderPlayback(); }
+
+/* ================= input ================= */
+svg.addEventListener('click', function (ev) {
+  var g = ev.target.closest('.cell'); if (!g || playback) return;
+  cellAction(+g.getAttribute('data-v'));
+});
+svg.addEventListener('keydown', function (ev) {
+  var d = { ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowDown: [1, 0], ArrowLeft: [0, -1] }[ev.key];
+  if (!d || playback || cur().done) return;
+  ev.preventDefault();
+  var p = BT.rc(G, BT.top(cur())), r = p.r + d[0], c = p.c + d[1];
+  if (r < 0 || r >= G.side || c < 0 || c >= G.side) return;
+  cellAction(r * G.side + c);
+});
+$('stack').addEventListener('click', function (ev) { if (ev.target.id === 'backBtn') attempt({ op: 'f' }); if (ev.target.id === 'overBtn') attempt({ op: 'd' }); });
+$('graphBtn').onclick = function () { graphOn = !graphOn; this.setAttribute('aria-pressed', graphOn ? 'true' : 'false'); this.textContent = graphOn ? 'Hide graph' : 'Show as graph'; renderRoom(); };
+$('undoBtn').onclick = function () { if (RP.undoable[ops.length]) record({ op: 'u' }); };
+$('resetBtn').onclick = function () { if (ops.length) record({ op: 'r' }); };
+document.addEventListener('keydown', function (ev) { if ((ev.metaKey || ev.ctrlKey) && ev.key === 'z' && !playback && document.activeElement !== $('nameInput')) { ev.preventDefault(); $('undoBtn').click(); } });
+function newRoom(extra) {
+  var base = Object.assign({ v: '1', s: DOJO.practiceSeed(), n: $('sizeSel').value || Q.n || '5' }, extra || {});
+  Q = base; history.replaceState(null, '', buildHash()); load();
+}
+$('newRoomBtn').onclick = function () { newRoom(); };
+$('sizeSel').onchange = function () { newRoom(); };
+function startTest() { newRoom({ test: '1', n: Q.n }); }
+$('testBtn').onclick = startTest;
+$('endTestBtn').onclick = function () { if (testing()) record({ op: 'e' }); };
+$('checkBtn').onclick = function () {
+  var s = cur(), t = BT.top(s), fresh = s.done ? [] : BT.freshNb(G, s, t), b = BT.below(s);
+  var cleaned = s.vis.filter(Boolean).length;
+  if (s.done) { $('feedback').innerHTML = '<div class="fb ok">✓ The search is finished and correct: all ' + G.k + ' reachable squares cleaned in ' + (2 * G.k - 1) + ' steps (2 × ' + G.k + ' − 1).' + (G.open > G.k ? ' ' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's are' : ' is') + ' walled off and can never be reached.' : '') + '</div>'; return; }
+  $('feedback').innerHTML = '<div class="fb ok">Every step so far is a valid step of the search: ' + cleaned + ' of ' + G.k + ' reachable squares cleaned.</div>' +
+    '<div class="fb info">💡 ' + (fresh.length ? BT.name(G, t) + ' still has ' + (fresh.length > 1 ? fresh.length + ' neighbors' : 'a neighbor') + ' to clean: the search goes deeper.'
+      : BT.name(G, t) + ' has no neighbor left to clean: its call returns' + (b >= 0 ? ', so the robot steps back to ' + BT.name(G, b) + '.' : ' and the search is over.')) + '</div>';
+};
+$('showAnsBtn').onclick = function () { showAns = !showAns; renderAll(); };
+$('demoBtn').onclick = function () {
+  var link = BT.demoLink(location.href.split('#')[0], Q);
+  $('feedback').innerHTML = '<div class="fb info">Demo link (plays a correct run in this room): <a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(link) + '</a></div>';
+};
+
+/* ================= submit ================= */
+function submitWarn() {
+  var s = cur(), w = '';
+  if (!s.done) w = hideStack() ? 'You have not ended the search yet (press “The search is over” when the call on the start square has returned). You can still submit what you have.'
+    : 'The search is not finished yet: ' + (s.stack.length > 1 || BT.freshNb(G, s, BT.top(s)).length ? 'calls are still on the stack.' : 'the call on the start square has not returned.') + ' You can still submit what you have.';
+  $('submitWarn').textContent = w;
+}
+$('submitBtn').onclick = function () { $('submitBox').hidden = !$('submitBox').hidden; if (!$('submitBox').hidden) { submitWarn(); $('nameInput').focus(); } };
+$('makeLinkBtn').onclick = function () {
+  var name = $('nameInput').value.trim();
+  $('nameInput').classList.toggle('need', !name);
+  if (!name) { $('submitWarn').textContent = 'Type your name first.'; return; }
+  Q.name = name; saveHash(); submitWarn();
+  var link = location.href.split('#')[0] + buildHash({ p: '1', at: Date.now().toString(36) });
+  $('submitLink').value = link; $('linkArea').hidden = false; $('copyMsg').textContent = '';
+  setupChrome();
+};
+$('copyBtn').onclick = function () {
+  var ta = $('submitLink'); ta.select();
+  (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(ta.value) : Promise.reject()).then(function () { $('copyMsg').textContent = 'Copied. Paste it into your Canvas answer.'; },
+    function () { try { document.execCommand('copy'); $('copyMsg').textContent = 'Copied. Paste it into your Canvas answer.'; } catch (e) { $('copyMsg').textContent = 'Select the link above and copy it (⌘C / Ctrl+C).'; } });
+};
+$('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_blank', 'noopener'); };
+
+/* ================= playback ================= */
+function go(k) { view = Math.max(0, Math.min(ops.length, k)); renderAll(); }
+function stopPlay() { if (playTimer) { clearTimeout(playTimer); playTimer = null; } $('pbPlay').textContent = '▶ Play'; }
+function tick() {
+  if (view >= ops.length) { stopPlay(); return; }
+  var o = ops[view]; pressV = o.op === 'p' ? o.v : o.op === 'f' ? BT.below(cur()) : null; renderRoom();
+  playTimer = setTimeout(function () { pressV = null; go(view + 1); playTimer = setTimeout(tick, (demo ? 1500 : 500) / speed); }, 450 / speed);
+}
+$('pbPlay').onclick = function () { if (playTimer) { stopPlay(); pressV = null; renderAll(); return; } if (view >= ops.length) go(0); $('pbPlay').textContent = '⏸ Pause'; tick(); };
+$('pbFirst').onclick = function () { stopPlay(); go(0); }; $('pbLast').onclick = function () { stopPlay(); go(ops.length); };
+$('pbPrev').onclick = function () { stopPlay(); go(view - 1); }; $('pbNext').onclick = function () { stopPlay(); go(view + 1); };
+$('pbRange').oninput = function () { stopPlay(); go(+this.value); };
+$('pbSpeed').onchange = function () { speed = +this.value; };
+$('steplog').addEventListener('click', function (ev) { var li = ev.target.closest('li'); if (li) { stopPlay(); go(+li.getAttribute('data-k')); } });
+$('pbContinue').onclick = function () {
+  var keep = ops.slice(0, view).filter(function (o) { return o.op !== 'e'; });
+  var base = { v: '1', s: Q.s, n: Q.n, g: Q.g, a: BT.encodeOps(keep) }; if (!base.a) delete base.a; if (!base.g) delete base.g;
+  Q = base; history.replaceState(null, '', buildHash()); load();
+};
+
+/* ================= instructor key ================= */
+$('keyLink').onclick = function (ev) {
+  ev.preventDefault();
+  if (instructor) { DOJO.forgetKey(); instructor = false; setupChrome(); renderAll(); renderSummary(); $('keyLink').textContent = 'instructor'; return; }
+  $('keyBox').hidden = !$('keyBox').hidden; if (!$('keyBox').hidden) $('keyInput').focus();
+};
+function unlock(ok) { instructor = ok; if (ok) { $('keyBox').hidden = true; $('keyLink').textContent = 'instructor (on) · lock'; } setupChrome(); renderAll(); renderSummary(); }
+$('keyGo').onclick = function () { DOJO.tryKey($('keyInput').value).then(function (ok) { $('keyMsg').textContent = ok ? '' : 'not accepted'; $('keyInput').value = ''; if (ok) unlock(true); }); };
+$('keyInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') $('keyGo').click(); });
+
+window.addEventListener('hashchange', function () { load(); renderSummary(); });
+load(); renderSummary();
+DOJO.savedKeyOk().then(function (ok) { if (ok) unlock(true); });
+})();
+</script>
+</body>
+</html>
