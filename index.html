@@ -44,6 +44,8 @@
   .dust { fill: #a39274; pointer-events: none; }
   .axis { font-size: 14px; fill: var(--muted); text-anchor: middle; dominant-baseline: central; font-weight: 600; }
   .robot { pointer-events: none; }
+  .startmark { fill: none; stroke: #7c3aed; stroke-width: 4; stroke-dasharray: 9 5; pointer-events: none; }
+  .starttag { font-size: 12px; font-weight: 800; fill: #7c3aed; text-anchor: end; pointer-events: none; letter-spacing: .04em; }
   .gedge { stroke: #2563eb; stroke-width: 3; opacity: .55; pointer-events: none; }
   .gnode { fill: #fff; stroke: #2563eb; stroke-width: 2.5; pointer-events: none; }
   #overBtn { border-color: var(--accent); color: var(--accent); font-weight: 600; }
@@ -105,8 +107,8 @@
     Think of each open square as a <b>vertex</b>; two open squares that share a side (up, down, left, right, no diagonals) are <b>connected</b>. Walls are not part of the graph. Cleaned squares are the search's <b>breadcrumbs</b>.
     <b>Going deeper:</b> from the robot's square, move it to any neighboring square that has not been cleaned yet (a new recursive call).
     <b>Backtracking:</b> when the robot's square has no such neighbor, its call returns and the recursion <b>unwinds</b>: step the robot back to the square it came from.
-    The search is over when the call on the <b>start</b> square returns.</p>
-  <p class="prompt" id="modeNote" hidden style="margin-top:.4rem"><b>Exam mode:</b> the page does <b>not</b> tell you when a step is wrong, and it does not show the call stack. Keep track of the robot's path yourself. When the call on the start square has returned, press <b>The search is over</b>.</p>
+    The search is over when the call on the <b>start</b> square (outlined in purple) returns: a correct search always ends with the robot back on the start square.</p>
+  <p class="prompt" id="modeNote" hidden style="margin-top:.4rem"><b>Exam mode:</b> the page does <b>not</b> tell you when a step is wrong, and it does not show the call stack. Keep track of the robot's path yourself. When the robot is back on the start square and its call has returned, press <b>The search is over</b>.</p>
   <div class="meta" id="meta"></div>
 </header>
 
@@ -144,7 +146,7 @@
         <button id="graphBtn" aria-pressed="false" title="Draw the room as the graph the search runs on: a vertex on every open square, an edge between neighbors">Show as graph</button>
       </div>
       <svg id="room" role="application" tabindex="0" aria-label="Room"></svg>
-      <div class="legend"><span><i style="background:#f3efe6"></i>not cleaned</span><span id="legStack"><i style="background:#fde68a"></i>on the call stack</span><span><i style="background:#e3f4e6"></i>cleaned, call returned</span><span><i style="background:#3d444d"></i>wall</span></div>
+      <div class="legend"><span><i style="background:#f3efe6"></i>not cleaned</span><span id="legStack"><i style="background:#fde68a"></i>on the call stack</span><span><i style="background:#e3f4e6"></i>cleaned, call returned</span><span><i style="background:#3d444d"></i>wall</span><span><i style="border:2px dashed #7c3aed;background:#fff"></i>start square</span></div>
       <p class="hint editonly">Click a square next to the robot to move there, or use the arrow keys. To step back, click the square the robot came from<span id="hintStack">, or press the step back button on the call stack</span>.</p>
     </section>
 
@@ -185,7 +187,7 @@
 <footer>COMP 220 · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=2"></script>
-<script src="bt-core.js?v=2"></script>
+<script src="bt-core.js?v=3"></script>
 <script>
 (function () {
 'use strict';
@@ -364,6 +366,9 @@ function renderRoom() {
     if (st.indexOf('dirty') === 0) [[.3, .55], [.55, .4], [.7, .7], [.42, .78]].forEach(function (d) { el('circle', { class: 'dust', cx: p.x + d[0] * C, cy: p.y + d[1] * C, r: 2.2 }, g); });
     words.push(BT.name(G, v) + ' ' + (G.wall[v] ? 'wall' : on ? 'on the call stack' : s.vis[v] ? 'cleaned' : 'not cleaned'));
   }
+  var sp = xy(G.start);   // the start square is always marked: a correct search ends back on it
+  el('rect', { class: 'startmark', x: sp.x + 5, y: sp.y + 5, width: C - 10, height: C - 10, rx: 4 }, svg);
+  el('text', { class: 'starttag', x: sp.x + C - 8, y: sp.y + 18 }, svg, 'START');
   if (graphOn) {
     for (var a = 0; a < G.N; a++) G.nb[a].forEach(function (b) { if (b > a) { var pa = xy(a), pb = xy(b); el('line', { class: 'gedge', x1: pa.x + C / 2, y1: pa.y + C / 2, x2: pb.x + C / 2, y2: pb.y + C / 2 }, svg); } });
     for (var u = 0; u < G.N; u++) if (!G.wall[u]) { var pu = xy(u); el('circle', { class: 'gnode', cx: pu.x + C / 2, cy: pu.y + C / 2, r: 7 }, svg); }

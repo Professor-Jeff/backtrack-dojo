@@ -281,7 +281,11 @@ function analyze(link) {
   // was (a correct search takes exactly 2k - 1 steps; wasted moves lower it).
   // An unfinished run cannot score more than its share of the steps.
   var coverage = cleaned / G.k, efficiency = steps > total ? total / steps : 1;
+  // Ending the search before the first call has returned (robot not unwound
+  // back to the start) leaves part of the search undone: scale by the share
+  // of a correct search's steps that were taken.
   var score = (fin.done ? coverage : Math.min(coverage, steps / total)) * efficiency;
+  if (fin.done && liveMistakes.notover) score *= Math.min(1, steps / total);
   function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
   var sig = function (list) { return list.map(function (o) { return (o.op === 'd' ? 'f' : o.op) + (o.op === 'p' ? o.v : ''); }).join(' '); };
   var matchesDemo = fin.done && sig(live.map(function (i) { return ops[i]; })) === sig(demoRun(G));

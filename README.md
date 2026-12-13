@@ -45,7 +45,9 @@ from the KS Dojo.
   view always show the stack and flag the mistakes.
 - **Score** (`BT.analyze`): share of the reachable squares cleaned, times
   directness (`(2k - 1) / steps` when the run took more steps than a correct
-  search). Mistakes are also counted by kind, in total and "still in force"
+  search); a run ended before the robot had unwound back to the start square
+  (`notover`) is further scaled by `steps / (2k - 1)`. The start square is
+  outlined in purple in every mode. Mistakes are also counted by kind, in total and "still in force"
   (not undone).
 - **Hints open to everyone, exam included:** the prompt uses the class
   vocabulary (vertex, connected, breadcrumbs, unwind), and **Show as graph**
