@@ -48,7 +48,6 @@
   .starttag { font-size: 12px; font-weight: 800; fill: #7c3aed; text-anchor: end; pointer-events: none; letter-spacing: .04em; }
   .gedge { stroke: #2563eb; stroke-width: 3; opacity: .55; pointer-events: none; }
   .gnode { fill: #fff; stroke: #2563eb; stroke-width: 2.5; pointer-events: none; }
-  #overBtn { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .trail { fill: none; stroke: #b7791f; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: .55; pointer-events: none; }
   @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
   .hint { color: var(--muted); font-size: .85rem; margin: .4rem 0 0; }
@@ -107,8 +106,8 @@
     Think of each open square as a <b>vertex</b>; two open squares that share a side (up, down, left, right, no diagonals) are <b>connected</b>. Walls are not part of the graph. Cleaned squares are the search's <b>breadcrumbs</b>.
     <b>Going deeper:</b> from the robot's square, move it to any neighboring square that has not been cleaned yet (a new recursive call).
     <b>Backtracking:</b> when the robot's square has no such neighbor, its call returns and the recursion <b>unwinds</b>: step the robot back to the square it came from.
-    The search is over when the call on the <b>start</b> square (outlined in purple) returns: a correct search always ends with the robot back on the start square.</p>
-  <p class="prompt" id="modeNote" hidden style="margin-top:.4rem"><b>Exam mode:</b> the page does <b>not</b> tell you when a step is wrong, and it does not show the call stack. Keep track of the robot's path yourself. When the robot is back on the start square and its call has returned, press <b>The search is over</b>.</p>
+    The search is over when the robot has <b>unwound all the way back to the start square</b> (outlined in purple) and nothing around it is left to clean. There is no button to press: getting the robot home is what finishes it.</p>
+  <p class="prompt" id="modeNote" hidden style="margin-top:.4rem"><b>Exam mode:</b> the page does <b>not</b> tell you when a step is wrong, it does not show the call stack, and it does not tell you when the search is over. Keep track of the robot's path yourself, bring the robot all the way back to the start square, then submit.</p>
   <div class="meta" id="meta"></div>
 </header>
 
@@ -131,7 +130,7 @@
     <div class="bar" style="margin-top:.6rem"><span class="grow"></span><button id="pbContinue" class="pbonly">Keep working from this step</button></div>
   </div>
 
-  <div class="banner" id="testBar" hidden><b>Self-test.</b> No hints, Check or answers until the search is over (or you end the test); then you get a report. <button id="endTestBtn" title="Stop here and see the report">End test</button></div>
+  <div class="banner" id="testBar" hidden><b>Self-test.</b> No hints, Check or answers until the robot has unwound back to the start square with the room done (or you end the test); then you get a report. <button id="endTestBtn" title="Stop here and see the report">End test</button></div>
   <div class="card" id="testReport" hidden></div>
 
   <div class="board">
@@ -187,7 +186,7 @@
 <footer>COMP 220 · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=2"></script>
-<script src="bt-core.js?v=3&c=5"></script>
+<script src="bt-core.js?v=4"></script>
 <script>
 (function () {
 'use strict';
@@ -264,8 +263,9 @@ document.addEventListener('click', function (ev) {
   }
   if (ev.target.id === 'againBtn') startTest();
 });
+function over(st) { return st.done || (BT.freeOf(Q) && BT.atEnd(G, st)); }   // unwound back to the start, nothing left
 function testEndIndex() {   // number of moves when the test ended, or -1
-  for (var i = 0; i < ops.length; i++) if ((ops[i].op === 'e' && !ops[i].x) || RP.states[i + 1].done) return i + 1;
+  for (var i = 0; i < ops.length; i++) if ((ops[i].op === 'e' && !ops[i].x) || over(RP.states[i + 1])) return i + 1;
   return -1;
 }
 function testing() { return Q.test === '1' && !playback && testEndIndex() < 0; }
@@ -325,7 +325,7 @@ function tipFor(s, j) {
   var t = BT.top(s), fresh = BT.freshNb(G, s, t), b = BT.below(s);
   if (j.cat === 'early' && fresh.length) return '<div class="fb info">💡 Perhaps you should <b>move to ' + fresh.map(function (v) { return BT.name(G, v); }).join('</b> or <b>') + '</b>? The search goes deeper before ' + BT.name(G, t) + '\'s call returns.</div>';
   if ((j.cat === 'revisit' || j.cat === 'far' || j.cat === 'notparent') && !fresh.length)
-    return '<div class="fb info">💡 Did you mean to <b>step back' + (b >= 0 ? ' to ' + BT.name(G, b) : '') + '</b>? ' + BT.name(G, t) + ' has no neighbor left to clean, so its call returns' + (b >= 0 ? ' to the square it came from.' : ': press the button on the call stack to end the search.') + '</div>';
+    return '<div class="fb info">💡 Did you mean to <b>step back' + (b >= 0 ? ' to ' + BT.name(G, b) : '') + '</b>? ' + BT.name(G, t) + ' has no neighbor left to clean, so its call returns' + (b >= 0 ? ' to the square it came from.' : '.') + '</div>';
   return '';
 }
 function record(op) {
@@ -334,15 +334,15 @@ function record(op) {
   RP = BT.replay(G, ops, BT.freeOf(Q)); view = ops.length;
   Q.a = BT.encodeOps(ops); saveHash();
   $('linkArea').hidden = true; $('feedback').innerHTML = '';
-  if (Q.test === '1' && !op.x && (op.op === 'e' || cur().done) && testEndIndex() === ops.length) { setupChrome(); renderAll(); renderReport(); }
-  else if (cur().done && !op.x && (op.op === 'f' || op.op === 'd')) $('feedback').innerHTML = '<div class="fb info">' + (op.op === 'd' ? 'You ended the search. ' : 'The call on the start square has returned: the search is over. ') + (canSeeAnswers() ? 'Press Check to see how it went, or Submit.' : 'Submit when you are ready (Undo if you ended it by mistake).') + '</div>';
+  if (Q.test === '1' && !op.x && (op.op === 'e' || over(cur())) && testEndIndex() === ops.length) { setupChrome(); renderAll(); renderReport(); }
+  else if (cur().done && !op.x && op.op === 'f') $('feedback').innerHTML = '<div class="fb info">The robot is back on the start square and every call has returned: the search is over. ' + (canSeeAnswers() ? 'Press Check to see how it went, or Submit.' : 'Submit when you are ready.') + '</div>';
   if (!$('submitBox').hidden) submitWarn();
   renderAll();
 }
 /* a click (or arrow key) on square v: the square the robot came from means
    "step back"; anything else is a move there */
 function cellAction(v) {
-  var s = cur(); if (s.done || v === BT.top(s)) { if (s.done) attempt({ op: 'p', v: v }); return; }
+  var s = cur(); if (s.done || v === BT.top(s)) return;
   attempt(v === BT.below(s) ? { op: 'f', v: v } : { op: 'p', v: v });
 }
 
@@ -385,16 +385,16 @@ function renderRoom() {
 function renderBoard() {
   var s = cur(), st = s.stack.slice().reverse(), h = '';
   if (hideStack()) h = '<div class="row"><span class="empty">Hidden in exam mode: keep track of the robot\'s path yourself.</span></div>' +
-    '<div class="row"><button id="overBtn"' + (s.done || playback ? ' disabled' : '') + ' title="Press when the call on the start square has returned">The search is over</button></div>' + (s.done ? '<div class="row"><span class="empty">You ended the search.</span></div>' : '');
-  else if (!st.length || s.done) h = '<div class="row"><span class="empty">' + (st.length > 1 ? 'the search was ended with ' + st.length + ' calls still on the stack' : 'empty: the search is over') + '</span></div>';
+    '<div class="row"><span class="empty">The search is over when the robot has unwound all the way back to the start square.</span></div>';
+  else if (!st.length || s.done) h = '<div class="row"><span class="empty">' + (st.length > 1 ? 'the search was ended with ' + st.length + ' calls still on the stack' : 'Only the start square is left and nothing around it needs cleaning: the search is over.') + '</span></div>';
   if (!hideStack() && !s.done) st.forEach(function (v, i) {
     h += '<div class="row"><span class="tag">' + (i === 0 ? 'robot' : i === st.length - 1 ? 'start' : '') + '</span><span class="sq' + (i === 0 ? ' top' : '') + '">' + BT.name(G, v) + '</span>' +
-      (i === 0 ? '<button id="backBtn" title="The call on this square returns: the robot steps back to the square below"' + (playback ? ' disabled' : '') + '>' + (st.length > 1 ? 'step back to ' + BT.name(G, st[1]) + ' ↩' : 'return: search over ↩') + '</button>' : '') + '</div>';
+      (i === 0 && st.length > 1 ? '<button id="backBtn" title="The call on this square returns: the robot steps back to the square below"' + (playback ? ' disabled' : '') + '>step back to ' + BT.name(G, st[1]) + ' ↩</button>' : '') + '</div>';
   });
   $('stack').innerHTML = h;
   var cleaned = s.vis.filter(Boolean).length, live = BT.liveMoves(ops, view).filter(function (i) { return ops[i].op === 'p' || ops[i].op === 'f' || ops[i].op === 'd'; }).length;
   $('stats').innerHTML = 'Squares cleaned: <b>' + cleaned + '</b><br>Steps taken: <b>' + live + '</b>' +
-    (showAns ? '<br>Reachable squares: <b>' + G.k + '</b> (a full search takes 2 × ' + G.k + ' − 1 = <b>' + (2 * G.k - 1) + '</b> steps)' + (G.open > G.k ? '<br><span class="warn">' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's' : '') + ' can never be reached</span> (shaded red)' : '') : '');
+    (showAns ? '<br>Reachable squares: <b>' + G.k + '</b> (a full search takes 2 × (' + G.k + ' − 1) = <b>' + (2 * (G.k - 1)) + '</b> steps: out to every square and back)' + (G.open > G.k ? '<br><span class="warn">' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's' : '') + ' can never be reached</span> (shaded red)' : '') : '');
   $('undoBtn').disabled = !RP.undoable[ops.length];
   $('showAnsBtn').setAttribute('aria-pressed', showAns ? 'true' : 'false');
   $('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
@@ -404,7 +404,7 @@ function narrate(k) {
   if (k === 0) return 'The robot starts on <b>' + BT.name(G, G.start) + '</b>. That square is cleaned and its call is on the stack.';
   var o = ops[k - 1], before = RP.states[k - 1], after = RP.states[k], t = BT.top(before);
   if (o.op === 'p') return '<b>' + BT.name(G, o.v) + '</b> is next to ' + BT.name(G, t) + ' and has not been cleaned, so the robot moves there: a new call goes on the stack.';
-  if (after.done) return 'Back on the start square with nothing left to clean around it: the first call returns and the search is over. ' + G.k + ' squares cleaned in ' + ops.length + ' steps (2 × ' + G.k + ' − 1).';
+  if (after.done) return 'The robot has unwound all the way back to the start square <b>' + BT.name(G, G.start) + '</b> and nothing around it is left to clean: the search is over. ' + G.k + ' squares cleaned in ' + ops.length + ' steps, 2 × (' + G.k + ' − 1): one step out to each new square and one step back.';
   return '<b>' + BT.name(G, t) + '</b> has no neighbor left to clean, so its call returns: the robot steps back to <b>' + BT.name(G, BT.top(after)) + '</b>, the square it came from' + (BT.freshNb(G, after, BT.top(after)).length ? ', which still has a neighbor to try.' : '.');
 }
 function renderPlayback() {
@@ -435,7 +435,7 @@ function mistakeText(A, liveOnly) {
 }
 function resultText(A) {
   if (!A.done) return '<span class="warn">not finished</span>: ' + A.steps + ' steps taken, ' + A.cleaned + ' of ' + A.k + ' reachable squares cleaned';
-  if (A.perfect) return '<b style="color:var(--ok)">✓ a correct search</b>: all ' + A.k + ' reachable squares cleaned in ' + A.total + ' steps (2 × ' + A.k + ' − 1)';
+  if (A.perfect) return '<b style="color:var(--ok)">✓ a correct search</b>: all ' + A.k + ' reachable squares cleaned in ' + A.total + ' steps, 2 × (' + A.k + ' − 1)';
   return (A.missed ? '<b class="warn">✗ ' + A.missed + ' reachable square' + (A.missed > 1 ? 's' : '') + ' never cleaned</b> (' + A.cleaned + ' of ' + A.k + ')' : 'all ' + A.k + ' reachable squares cleaned') +
     ', ' + A.steps + ' steps (a correct search takes ' + A.total + ')';
 }
@@ -504,7 +504,7 @@ svg.addEventListener('keydown', function (ev) {
   if (r < 0 || r >= G.side || c < 0 || c >= G.side) return;
   cellAction(r * G.side + c);
 });
-$('stack').addEventListener('click', function (ev) { if (ev.target.id === 'backBtn') attempt({ op: 'f' }); if (ev.target.id === 'overBtn') attempt({ op: 'd' }); });
+$('stack').addEventListener('click', function (ev) { if (ev.target.id === 'backBtn') attempt({ op: 'f' }); });
 $('graphBtn').onclick = function () { graphOn = !graphOn; this.setAttribute('aria-pressed', graphOn ? 'true' : 'false'); this.textContent = graphOn ? 'Hide graph' : 'Show as graph'; renderRoom(); };
 $('undoBtn').onclick = function () { if (RP.undoable[ops.length]) record({ op: 'u' }); };
 $('resetBtn').onclick = function () { if (ops.length) record({ op: 'r' }); };
@@ -525,17 +525,17 @@ $('checkBtn').onclick = function () {
   // wrong steps the page let through (made during a self-test) still count
   if (A.nLiveMistakes) h += '<div class="fb bad">✗ <b>' + A.nLiveMistakes + ' step' + (A.nLiveMistakes > 1 ? 's' : '') + ' in this run ' + (A.nLiveMistakes > 1 ? 'are' : 'is') + ' not what a depth-first search would do</b>' + (A.missed ? '' : ', even though every reachable square ended up cleaned') + ':' + mistakeList(A) + '</div>';
   if (s.done) {
-    if (A.perfect) h += '<div class="fb ok">✓ The search is finished and correct: all ' + G.k + ' reachable squares cleaned in ' + A.total + ' steps (2 × ' + G.k + ' − 1).' + walled + '</div>';
+    if (A.perfect) h += '<div class="fb ok">✓ The search is finished and correct: all ' + G.k + ' reachable squares cleaned in ' + A.total + ' steps, 2 × (' + G.k + ' − 1): out to every square and back.' + walled + '</div>';
     else h += '<div class="fb bad">The search was ended' + (A.missed ? ' with <b>' + A.missed + ' reachable square' + (A.missed > 1 ? 's' : '') + ' never cleaned</b> (' + A.cleaned + ' of ' + G.k + ')' : ' with all ' + G.k + ' reachable squares cleaned') + ', in ' + A.steps + ' steps; a correct search takes exactly ' + A.total + '.</div>';
   } else {
     // an unfinished search is never "ok": the calls still on the stack have to return
     var depth = s.stack.length - 1, allClean = A.cleaned === G.k;
     h += '<div class="fb bad">✗ <b>Not finished yet.</b> ' + (allClean ? 'Every reachable square is cleaned, but the search is not over: ' : A.cleaned + ' of ' + G.k + ' reachable squares cleaned; ') +
       (depth > 0 ? 'the robot is ' + depth + ' call' + (depth > 1 ? 's' : '') + ' deep (on ' + BT.name(G, t) + ') and every one of those calls still has to return, unwinding back to the start square ' + BT.name(G, G.start) + '.'
-        : 'the robot is on the start square' + (fresh.length ? '.' : ', and its call still has to return: press the button on the call stack to end the search.')) +
+        : 'the robot is on the start square, which still has a neighbor to clean.') +
       (A.nLiveMistakes ? '' : ' The steps taken so far are all valid.') +
       '<div style="margin-top:.35rem">💡 <b>Next:</b> ' + (fresh.length ? BT.name(G, t) + ' still has ' + (fresh.length > 1 ? fresh.length + ' neighbors' : 'a neighbor') + ' to clean: the search goes deeper.'
-        : BT.name(G, t) + ' has no neighbor left to clean: its call returns' + (b >= 0 ? ', so the robot steps back to ' + BT.name(G, b) + '.' : ' and the search is over.')) + '</div></div>';
+        : BT.name(G, t) + ' has no neighbor left to clean: its call returns' + (b >= 0 ? ', so the robot steps back to ' + BT.name(G, b) + '.' : '.')) + '</div></div>';
   }
   $('feedback').innerHTML = h;
 };
@@ -548,8 +548,8 @@ $('demoBtn').onclick = function () {
 /* ================= submit ================= */
 function submitWarn() {
   var s = cur(), w = '';
-  if (!s.done) w = hideStack() ? 'You have not ended the search yet (press “The search is over” when the call on the start square has returned). You can still submit what you have.'
-    : 'The search is not finished yet: ' + (s.stack.length > 1 || BT.freshNb(G, s, BT.top(s)).length ? 'calls are still on the stack.' : 'the call on the start square has not returned.') + ' You can still submit what you have.';
+  if (hideStack()) w = 'Before you submit: the search is over only when the robot has unwound all the way back to the start square.';
+  else if (!s.done) w = 'The search is not finished yet: the robot has not unwound back to the start square with the room done. You can still submit what you have.';
   $('submitWarn').textContent = w;
 }
 $('submitBtn').onclick = function () { $('submitBox').hidden = !$('submitBox').hidden; if (!$('submitBox').hidden) { submitWarn(); $('nameInput').focus(); } };

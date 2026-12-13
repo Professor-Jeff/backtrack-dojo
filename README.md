@@ -21,12 +21,14 @@ from the KS Dojo.
 - **move to `v`** (`p`): `v` is open, next to the robot, and not yet cleaned.
 - **step back** (`f`): the robot's square has no uncleaned open neighbour; the
   robot returns to the square below it on the call stack. Clicking that square
-  in the room, or the button on the top row of the call stack, does it. When
-  the start square's call returns, the search is over.
+  in the room, or the button on the top row of the call stack, does it. The
+  search is over when the robot has unwound all the way back to the start
+  square and nothing around it is left to clean; there is no "finish" button
+  (practice stops there by itself; exam mode gives no sign).
 - Refused moves bounce with a one-line reason and are logged by kind:
   `early` (stepped back too soon), `notparent`, `revisit`, `far`, `diag`,
   `wall`, `over`. Undo and Start over are allowed and logged.
-- A full run is `2k - 1` steps for `k` reachable squares. Squares walled off
+- A full run is `2(k - 1)` steps for `k` reachable squares (out and back). Squares walled off
   from the start are never cleaned (Show answer shades them, practice only).
 
 ## Two modes
@@ -36,17 +38,18 @@ from the KS Dojo.
 - **Free (exam links `lock=1` / `per=1`, and a self-test until it ends):** the
   page says nothing and lets wrong steps happen, as long as the robot could
   physically make them; walls, jumps and diagonals are still refused. The
-  call stack, the trail and the "on the stack" colouring are hidden, and the
-  student ends the run with **The search is over** (op `d`). Replay marks
+  call stack, the trail and the "on the stack" colouring are hidden, and
+  nothing tells the student the search is over: a run counts as finished
+  only if it ends with the robot unwound back to the start square. Replay marks
   each wrong step as a mistake: `early` (stepped back while an uncleaned
   neighbour remained), `revisit` (drove onto a cleaned square that is not
   the one it came from; it goes on the stack again), `notover` (ended the
   search before the first call had returned). Playback and the instructor
   view always show the stack and flag the mistakes.
 - **Score** (`BT.analyze`): share of the reachable squares cleaned, times
-  directness (`(2k - 1) / steps` when the run took more steps than a correct
+  directness (`2(k - 1) / steps` when the run took more steps than a correct
   search); a run ended before the robot had unwound back to the start square
-  (`notover`) is further scaled by `steps / (2k - 1)`. The start square is
+  (`notover`) is further scaled by `steps / 2(k - 1)`. The start square is
   outlined in purple in every mode. Mistakes are also counted by kind, in total and "still in force"
   (not undone).
 - **Hints open to everyone, exam included:** the prompt uses the class

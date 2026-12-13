@@ -145,11 +145,17 @@ function judge(G, s, op, free) {
   return { cat: 'far', msg: 'Unknown move.' };
 }
 function whyNot(G, s, op, free) { var j = judge(G, s, op, free); return j ? j.msg : null; }
-function apply(G, s, op) {
+/* The search is over when the robot has unwound all the way back to the
+   start square and nothing around it is left to clean. No button says so:
+   in strict mode the board stops there by itself (done); in free mode the
+   page gives no sign, and a run counts as finished only if it ends in this
+   state (so a student who wanders off again is no longer finished).        */
+function atEnd(G, s) { return s.stack.length === 1 && s.stack[0] === G.start && !freshNb(G, s, G.start).length; }
+function apply(G, s, op, free) {
   var t = clone(s);
   if (op.op === 'r') t = emptyState(G);
   else if (op.op === 'p') { t.stack.push(op.v); t.vis[op.v] = true; }
-  else if (op.op === 'f') { t.stack.pop(); if (!t.stack.length) t.done = true; }
+  else if (op.op === 'f') { t.stack.pop(); if (!t.stack.length || (!free && atEnd(G, t))) t.done = true; }
   else if (op.op === 'd') t.done = true;
   return t;
 }
@@ -167,7 +173,7 @@ function replay(G, ops, free) {
     else {
       j = judge(G, cur, op, free);
       if (j) { op.forged = true; states.push(cur); }          // only a hand-edited link gets here
-      else { if (free) mark[mark.length - 1] = mistake(G, cur, op); stack.push(cur); states.push(apply(G, cur, op)); }
+      else { if (free) mark[mark.length - 1] = mistake(G, cur, op); stack.push(cur); states.push(apply(G, cur, op, free)); }
     }
     why.push(j ? j.msg : null); cat.push(j ? j.cat : null); undoable.push(stack.length > 0);
   });
@@ -207,8 +213,7 @@ function demoRun(G) {
   var ops = [], vis = new Array(G.N).fill(false);
   function dfs(u) {
     vis[u] = true;
-    G.nb[u].forEach(function (w) { if (!vis[w]) { ops.push({ op: 'p', v: w, dt: 2 }); dfs(w); } });
-    ops.push({ op: 'f', dt: 2 });
+    G.nb[u].forEach(function (w) { if (!vis[w]) { ops.push({ op: 'p', v: w, dt: 2 }); dfs(w); ops.push({ op: 'f', dt: 2 }); } });
   }
   dfs(G.start);
   return ops;
@@ -249,7 +254,7 @@ function roomOf(q) {
    there: refused moves by kind (above all 'early': stepping back while an
    uncleaned neighbour remains, and 'revisit' / 'notparent': not knowing
    where a returning call goes), undos, and where they paused.
-   A full run is (k - 1) moves forward and k returns: 2k - 1 steps.          */
+   A full run is (k - 1) moves forward and (k - 1) steps back: 2(k - 1).     */
 var CATS = ['early', 'notparent', 'revisit', 'far', 'diag', 'wall', 'over'];
 var MISTAKES = ['early', 'revisit', 'notover'];
 var MISTAKE_TEXT = { early: 'stepped back too soon', revisit: 'drove onto a cleaned square', notover: 'ended the search too soon' };
@@ -271,30 +276,31 @@ function analyze(link) {
     maxDepth = Math.max(maxDepth, S[i + 1].stack.length);
   });
   var live = liveMoves(ops, ops.length), steps = live.filter(function (i) { return ops[i].op === 'p' || ops[i].op === 'f' || ops[i].op === 'd'; }).length;
-  var total = 2 * G.k - 1, cleaned = fin.vis.filter(Boolean).length;
+  var total = 2 * (G.k - 1), cleaned = fin.vis.filter(Boolean).length;
+  var free0 = freeOf(q), over = fin.done || (free0 && atEnd(G, fin));   // finished: unwound back to the start
   // mistakes the page let happen (free mode): all of them, and those still in force
   var mistakes = {}, liveMistakes = {}, nMistakes = 0, nLiveMistakes = 0;
   MISTAKES.forEach(function (c) { mistakes[c] = 0; liveMistakes[c] = 0; });
   R.mark.forEach(function (c) { if (c) { mistakes[c]++; nMistakes++; } });
   live.forEach(function (i) { var c = R.mark[i]; if (c) { liveMistakes[c]++; nLiveMistakes++; } });
   // score: share of the reachable squares cleaned, times how direct the run
-  // was (a correct search takes exactly 2k - 1 steps; wasted moves lower it).
+  // was (a correct search takes exactly 2(k - 1) steps; wasted moves lower it).
   // An unfinished run cannot score more than its share of the steps.
   var coverage = cleaned / G.k, efficiency = steps > total ? total / steps : 1;
   // Ending the search before the first call has returned (robot not unwound
   // back to the start) leaves part of the search undone: scale by the share
   // of a correct search's steps that were taken.
-  var score = (fin.done ? coverage : Math.min(coverage, steps / total)) * efficiency;
-  if (fin.done && liveMistakes.notover) score *= Math.min(1, steps / total);
+  var score = (over ? coverage : Math.min(coverage, steps / total)) * efficiency;
+  if (over && liveMistakes.notover) score *= Math.min(1, steps / total);
   function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
   var sig = function (list) { return list.map(function (o) { return (o.op === 'd' ? 'f' : o.op) + (o.op === 'p' ? o.v : ''); }).join(' '); };
-  var matchesDemo = fin.done && sig(live.map(function (i) { return ops[i]; })) === sig(demoRun(G));
+  var matchesDemo = over && sig(live.map(function (i) { return ops[i]; })) === sig(demoRun(G));
   var gaps = live.slice(1).map(function (i) { return ops[i].dt; }), gm = mean(gaps), timingCV = null;
   if (gaps.length >= 15) timingCV = gm > 0 ? Math.sqrt(mean(gaps.map(function (d) { return (d - gm) * (d - gm); }))) / gm : 0;
   return {
     q: q, G: G, ops: ops, R: R, final: fin, times: times,
     sealOk: sealOk(q), forged: forged, test: q.test === '1', testEndAt: testEndAt,
-    free: freeOf(q), done: fin.done, perfect: fin.done && cleaned === G.k && steps === total && !nLiveMistakes,
+    free: free0, done: over, perfect: over && cleaned === G.k && steps === total && !nLiveMistakes,
     steps: steps, total: total, cleaned: cleaned, k: G.k, missed: G.k - cleaned,
     coverage: coverage, efficiency: efficiency, score: score,
     mistakes: mistakes, nMistakes: nMistakes, liveMistakes: liveMistakes, nLiveMistakes: nLiveMistakes,
@@ -309,7 +315,7 @@ function analyze(link) {
 
 root.BT = { generate: generate, parseRoom: parseRoom, roomOf: roomOf, clampN: clampN, build: build,
   rc: rc, name: name, adjacent: adjacent, top: top, below: below, freshNb: freshNb,
-  emptyState: emptyState, freeOf: freeOf, mistake: mistake, MISTAKES: MISTAKES, MISTAKE_TEXT: MISTAKE_TEXT, judge: judge, whyNot: whyNot, apply: apply, replay: replay,
+  emptyState: emptyState, atEnd: atEnd, freeOf: freeOf, mistake: mistake, MISTAKES: MISTAKES, MISTAKE_TEXT: MISTAKE_TEXT, judge: judge, whyNot: whyNot, apply: apply, replay: replay,
   encodeOps: encodeOps, decodeOps: decodeOps, describe: describe, liveMoves: liveMoves,
   FIELDS: FIELDS, seal: seal, sealOk: sealOk, analyze: analyze, CATS: CATS, CAT_TEXT: CAT_TEXT,
   demoRun: demoRun, demoLink: demoLink, demoOk: demoOk };
