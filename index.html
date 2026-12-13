@@ -187,7 +187,7 @@
 <footer>COMP 220 · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=2"></script>
-<script src="bt-core.js?v=3&c=4"></script>
+<script src="bt-core.js?v=3&c=5"></script>
 <script>
 (function () {
 'use strict';
@@ -533,9 +533,9 @@ $('checkBtn').onclick = function () {
     h += '<div class="fb bad">✗ <b>Not finished yet.</b> ' + (allClean ? 'Every reachable square is cleaned, but the search is not over: ' : A.cleaned + ' of ' + G.k + ' reachable squares cleaned; ') +
       (depth > 0 ? 'the robot is ' + depth + ' call' + (depth > 1 ? 's' : '') + ' deep (on ' + BT.name(G, t) + ') and every one of those calls still has to return, unwinding back to the start square ' + BT.name(G, G.start) + '.'
         : 'the robot is on the start square' + (fresh.length ? '.' : ', and its call still has to return: press the button on the call stack to end the search.')) +
-      (A.nLiveMistakes ? '' : ' The steps taken so far are all valid.') + '</div>' +
-      '<div class="fb info">💡 ' + (fresh.length ? BT.name(G, t) + ' still has ' + (fresh.length > 1 ? fresh.length + ' neighbors' : 'a neighbor') + ' to clean: the search goes deeper.'
-        : BT.name(G, t) + ' has no neighbor left to clean: its call returns' + (b >= 0 ? ', so the robot steps back to ' + BT.name(G, b) + '.' : ' and the search is over.')) + '</div>';
+      (A.nLiveMistakes ? '' : ' The steps taken so far are all valid.') +
+      '<div style="margin-top:.35rem">💡 <b>Next:</b> ' + (fresh.length ? BT.name(G, t) + ' still has ' + (fresh.length > 1 ? fresh.length + ' neighbors' : 'a neighbor') + ' to clean: the search goes deeper.'
+        : BT.name(G, t) + ' has no neighbor left to clean: its call returns' + (b >= 0 ? ', so the robot steps back to ' + BT.name(G, b) + '.' : ' and the search is over.')) + '</div></div>';
   }
   $('feedback').innerHTML = h;
 };
