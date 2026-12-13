@@ -187,7 +187,7 @@
 <footer>COMP 220 · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=2"></script>
-<script src="bt-core.js?v=3"></script>
+<script src="bt-core.js?v=3&c=4"></script>
 <script>
 (function () {
 'use strict';
@@ -214,7 +214,9 @@ function cur() { return RP.states[view]; }
 /* free mode (exam links, a self-test until it ends): wrong steps are not
    refused, and the call stack is hidden from the student                 */
 function free() { return RP.free && !(Q.test === '1' && testEndIndex() >= 0); }
-function hideStack() { return free() && !playback && !instructor; }
+/* Hidden whenever answers are: on an exam link that includes the student's
+   own playback ("Open playback" must not reveal the stack or the mistakes). */
+function hideStack() { return BT.freeOf(Q) && !canSeeAnswers(); }
 function secs(x) { return fmtT(Math.round(x)); }
 
 function load() {
@@ -333,7 +335,7 @@ function record(op) {
   Q.a = BT.encodeOps(ops); saveHash();
   $('linkArea').hidden = true; $('feedback').innerHTML = '';
   if (Q.test === '1' && !op.x && (op.op === 'e' || cur().done) && testEndIndex() === ops.length) { setupChrome(); renderAll(); renderReport(); }
-  else if (cur().done && !op.x && (op.op === 'f' || op.op === 'd')) $('feedback').innerHTML = '<div class="fb info">' + (op.op === 'd' ? 'You ended the search. ' : 'The call on the start square has returned: the search is over. ') + (canSeeAnswers() ? 'Press Check, or Submit.' : 'Submit when you are ready (Undo if you ended it by mistake).') + '</div>';
+  else if (cur().done && !op.x && (op.op === 'f' || op.op === 'd')) $('feedback').innerHTML = '<div class="fb info">' + (op.op === 'd' ? 'You ended the search. ' : 'The call on the start square has returned: the search is over. ') + (canSeeAnswers() ? 'Press Check to see how it went, or Submit.' : 'Submit when you are ready (Undo if you ended it by mistake).') + '</div>';
   if (!$('submitBox').hidden) submitWarn();
   renderAll();
 }
@@ -383,7 +385,7 @@ function renderRoom() {
 function renderBoard() {
   var s = cur(), st = s.stack.slice().reverse(), h = '';
   if (hideStack()) h = '<div class="row"><span class="empty">Hidden in exam mode: keep track of the robot\'s path yourself.</span></div>' +
-    '<div class="row"><button id="overBtn"' + (s.done ? ' disabled' : '') + ' title="Press when the call on the start square has returned">The search is over</button></div>' + (s.done ? '<div class="row"><span class="empty">You ended the search.</span></div>' : '');
+    '<div class="row"><button id="overBtn"' + (s.done || playback ? ' disabled' : '') + ' title="Press when the call on the start square has returned">The search is over</button></div>' + (s.done ? '<div class="row"><span class="empty">You ended the search.</span></div>' : '');
   else if (!st.length || s.done) h = '<div class="row"><span class="empty">' + (st.length > 1 ? 'the search was ended with ' + st.length + ' calls still on the stack' : 'empty: the search is over') + '</span></div>';
   if (!hideStack() && !s.done) st.forEach(function (v, i) {
     h += '<div class="row"><span class="tag">' + (i === 0 ? 'robot' : i === st.length - 1 ? 'start' : '') + '</span><span class="sq' + (i === 0 ? ' top' : '') + '">' + BT.name(G, v) + '</span>' +
@@ -415,7 +417,7 @@ function renderPlayback() {
   ops.forEach(function (o, i) {
     var k = i + 1, w = RP.why[i], what = esc(BT.describe(G, o));
     if (o.op === 'f' && !o.x && !o.forged) what += RP.states[k].done ? ': search over' : ' to ' + BT.name(G, BT.top(RP.states[k]));
-    if (RP.mark[i]) what += ' <b class="warn">⚠ mistake: ' + BT.MISTAKE_TEXT[RP.mark[i]] + '</b>';
+    if (RP.mark[i] && canSeeAnswers()) what += ' <b class="warn">⚠ mistake: ' + BT.MISTAKE_TEXT[RP.mark[i]] + '</b>';
     if (o.x) what = '✗ refused: ' + what + ' (' + esc(w) + ')';
     else if (o.forged) what = '⚠ impossible move: ' + what + ' (' + esc(w) + ')';
     lis += '<li data-k="' + k + '" class="' + (k === view ? 'cur' : k > view ? 'future' : '') + (o.x || o.forged ? ' x' : '') + '"><span class="t">' + secs(times[k]) + '</span><span>' + what + '</span></li>';
@@ -437,6 +439,19 @@ function resultText(A) {
   return (A.missed ? '<b class="warn">✗ ' + A.missed + ' reachable square' + (A.missed > 1 ? 's' : '') + ' never cleaned</b> (' + A.cleaned + ' of ' + A.k + ')' : 'all ' + A.k + ' reachable squares cleaned') +
     ', ' + A.steps + ' steps (a correct search takes ' + A.total + ')';
 }
+/* the wrong steps still in force, spelled out (Check, the test report) */
+function mistakeList(A) {
+  var live = BT.liveMoves(A.ops, A.ops.length), items = [];
+  live.forEach(function (i) {
+    var m = A.R.mark[i]; if (!m) return;
+    var s = A.R.states[i], t = BT.top(s), o = A.ops[i], fresh = BT.freshNb(A.G, s, t).map(function (v) { return BT.name(A.G, v); });
+    var at = 'Step ' + (i + 1) + ' (' + secs(A.times[i + 1]) + '): ';
+    if (m === 'early') items.push(at + 'stepped back from <b>' + BT.name(A.G, t) + '</b> while <b>' + fresh.join('</b> and <b>') + '</b> next to it ' + (fresh.length > 1 ? 'were' : 'was') + ' still not cleaned. The call on ' + BT.name(A.G, t) + ' goes there before it returns.');
+    else if (m === 'revisit') items.push(at + 'drove onto <b>' + BT.name(A.G, o.v) + '</b>, which was already cleaned and is not the square the robot came from. The search only moves to squares it has not visited.');
+    else items.push(at + 'ended the search with the robot on <b>' + BT.name(A.G, t) + '</b>' + (s.stack.length > 1 ? ', ' + (s.stack.length - 1) + ' call' + (s.stack.length > 2 ? 's' : '') + ' away from the start square' : '') + (fresh.length ? ' and ' + fresh.join(', ') + ' still not cleaned' : '') + '. The search is over only when the call on the start square has returned.');
+  });
+  return items.length ? '<ul style="margin:.3rem 0 0;padding-left:1.2rem">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '';
+}
 function refusedText(A) {
   var parts = BT.CATS.filter(function (c) { return A.refused[c]; }).map(function (c) { return BT.CAT_TEXT[c] + ' ×' + A.refused[c]; });
   return A.nRefused ? A.nRefused + ' (' + parts.join(', ') + ')' : '<b style="color:var(--ok)">none</b>';
@@ -453,7 +468,7 @@ function renderReport() {
   row('Time', secs(A.seconds));
   box.innerHTML = '<h2>Test report <span class="sp"></span><span class="score">' + Math.round(100 * A.score) + '%</span></h2>' +
     '<p class="meta" style="margin:0 0 .3rem">Scored like the exam: the share of reachable squares cleaned, lowered by wasted moves. During the test the page let wrong steps happen without telling you, as it does in an exam; mistakes are reported to your instructor.</p>' +
-    '<dl class="summary">' + rows.join('') + '</dl><p class="hint">Check, Show answer and the hints are back on for this room. <b>Test me</b> again for a fresh room.</p>' +
+    '<dl class="summary">' + rows.join('') + '</dl>' + (A.nLiveMistakes ? '<div class="fb bad" style="margin:.3rem 0"><b>Steps a depth-first search would not take:</b>' + mistakeList(A) + '</div>' : '') + '<p class="hint">Check, Show answer and the hints are back on for this room. <b>Test me</b> again for a fresh room.</p>' +
     '<div class="bar" style="margin:0"><button id="againBtn" class="primary">Test me again</button></div>';
   box.hidden = false; box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -461,14 +476,16 @@ function renderSummary() {
   if (!playback || demo) { $('pbSummary').innerHTML = ''; return; }
   var A = BT.analyze(location.href), rows = [];
   function row(k, v) { rows.push('<dt>' + k + '</dt><dd>' + v + '</dd>'); }
-  row('Result', resultText(A));
-  row('Score', Math.round(100 * A.score) + '% (squares cleaned ' + Math.round(100 * A.coverage) + '% × directness ' + Math.round(100 * A.efficiency) + '%)');
-  if (A.free) row('Mistakes', mistakeText(A));
+  if (canSeeAnswers()) {
+    row('Result', resultText(A));
+    row('Score', Math.round(100 * A.score) + '% (squares cleaned ' + Math.round(100 * A.coverage) + '% × directness ' + Math.round(100 * A.efficiency) + '%)');
+    if (A.free) row('Mistakes', mistakeText(A) + (A.nLiveMistakes ? mistakeList(A) : ''));
+  } else row('Result', (A.done ? 'search ended' : '<span class="warn">search not ended</span>') + ', ' + A.steps + ' steps (instructor key needed to grade)');
   row('Refused moves', refusedText(A) + (A.undos ? ' · undos: ' + A.undos : '') + (A.restarts ? ' · start overs: ' + A.restarts : ''));
   if (A.test) row('Self-test', A.testEndAt !== null ? 'ended at ' + secs(A.testEndAt) : A.done ? 'finished' : 'not ended');
   row('Time', secs(A.seconds) + (A.total_s != null ? ' working · ' + fmtT(A.total_s) + ' from first open to submit' : ''));
-  if (A.meanMoveWait !== null) row('Avg. pause', 'before a move ' + A.meanMoveWait.toFixed(1) + 's, before a step back ' + (A.meanBackWait !== null ? A.meanBackWait.toFixed(1) + 's' : '–'));
-  row('Deepest call stack', A.maxDepth + ' squares');
+  if (A.meanMoveWait !== null && canSeeAnswers()) row('Avg. pause', 'before a move ' + A.meanMoveWait.toFixed(1) + 's, before a step back ' + (A.meanBackWait !== null ? A.meanBackWait.toFixed(1) + 's' : '–'));
+  if (canSeeAnswers()) row('Deepest call stack', A.maxDepth + ' squares');
   if (A.forged) row('⚠', '<span class="warn">' + A.forged + ' impossible move' + (A.forged > 1 ? 's' : '') + ' in the link</span>');
   $('pbSummary').innerHTML = '<dl class="summary">' + rows.join('') + '</dl>';
 }
@@ -503,11 +520,24 @@ $('testBtn').onclick = startTest;
 $('endTestBtn').onclick = function () { if (testing()) record({ op: 'e' }); };
 $('checkBtn').onclick = function () {
   var s = cur(), t = BT.top(s), fresh = s.done ? [] : BT.freshNb(G, s, t), b = BT.below(s);
-  var cleaned = s.vis.filter(Boolean).length;
-  if (s.done) { $('feedback').innerHTML = '<div class="fb ok">✓ The search is finished and correct: all ' + G.k + ' reachable squares cleaned in ' + (2 * G.k - 1) + ' steps (2 × ' + G.k + ' − 1).' + (G.open > G.k ? ' ' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's are' : ' is') + ' walled off and can never be reached.' : '') + '</div>'; return; }
-  $('feedback').innerHTML = '<div class="fb ok">Every step so far is a valid step of the search: ' + cleaned + ' of ' + G.k + ' reachable squares cleaned.</div>' +
-    '<div class="fb info">💡 ' + (fresh.length ? BT.name(G, t) + ' still has ' + (fresh.length > 1 ? fresh.length + ' neighbors' : 'a neighbor') + ' to clean: the search goes deeper.'
-      : BT.name(G, t) + ' has no neighbor left to clean: its call returns' + (b >= 0 ? ', so the robot steps back to ' + BT.name(G, b) + '.' : ' and the search is over.')) + '</div>';
+  var A = BT.analyze(location.href.split('#')[0] + buildHash()), h = '';
+  var walled = G.open > G.k ? ' ' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's are' : ' is') + ' walled off and can never be reached.' : '';
+  // wrong steps the page let through (made during a self-test) still count
+  if (A.nLiveMistakes) h += '<div class="fb bad">✗ <b>' + A.nLiveMistakes + ' step' + (A.nLiveMistakes > 1 ? 's' : '') + ' in this run ' + (A.nLiveMistakes > 1 ? 'are' : 'is') + ' not what a depth-first search would do</b>' + (A.missed ? '' : ', even though every reachable square ended up cleaned') + ':' + mistakeList(A) + '</div>';
+  if (s.done) {
+    if (A.perfect) h += '<div class="fb ok">✓ The search is finished and correct: all ' + G.k + ' reachable squares cleaned in ' + A.total + ' steps (2 × ' + G.k + ' − 1).' + walled + '</div>';
+    else h += '<div class="fb bad">The search was ended' + (A.missed ? ' with <b>' + A.missed + ' reachable square' + (A.missed > 1 ? 's' : '') + ' never cleaned</b> (' + A.cleaned + ' of ' + G.k + ')' : ' with all ' + G.k + ' reachable squares cleaned') + ', in ' + A.steps + ' steps; a correct search takes exactly ' + A.total + '.</div>';
+  } else {
+    // an unfinished search is never "ok": the calls still on the stack have to return
+    var depth = s.stack.length - 1, allClean = A.cleaned === G.k;
+    h += '<div class="fb bad">✗ <b>Not finished yet.</b> ' + (allClean ? 'Every reachable square is cleaned, but the search is not over: ' : A.cleaned + ' of ' + G.k + ' reachable squares cleaned; ') +
+      (depth > 0 ? 'the robot is ' + depth + ' call' + (depth > 1 ? 's' : '') + ' deep (on ' + BT.name(G, t) + ') and every one of those calls still has to return, unwinding back to the start square ' + BT.name(G, G.start) + '.'
+        : 'the robot is on the start square' + (fresh.length ? '.' : ', and its call still has to return: press the button on the call stack to end the search.')) +
+      (A.nLiveMistakes ? '' : ' The steps taken so far are all valid.') + '</div>' +
+      '<div class="fb info">💡 ' + (fresh.length ? BT.name(G, t) + ' still has ' + (fresh.length > 1 ? fresh.length + ' neighbors' : 'a neighbor') + ' to clean: the search goes deeper.'
+        : BT.name(G, t) + ' has no neighbor left to clean: its call returns' + (b >= 0 ? ', so the robot steps back to ' + BT.name(G, b) + '.' : ' and the search is over.')) + '</div>';
+  }
+  $('feedback').innerHTML = h;
 };
 $('showAnsBtn').onclick = function () { showAns = !showAns; renderAll(); };
 $('demoBtn').onclick = function () {
@@ -555,7 +585,7 @@ $('pbSpeed').onchange = function () { speed = +this.value; };
 $('steplog').addEventListener('click', function (ev) { var li = ev.target.closest('li'); if (li) { stopPlay(); go(+li.getAttribute('data-k')); } });
 $('pbContinue').onclick = function () {
   var keep = ops.slice(0, view).filter(function (o) { return o.op !== 'e'; });
-  var base = { v: '1', s: Q.s, n: Q.n, g: Q.g, a: BT.encodeOps(keep) }; if (!base.a) delete base.a; if (!base.g) delete base.g;
+  var base = { v: '1', s: Q.s, n: Q.n, g: Q.g, test: Q.test, t0: Q.t0 || Date.now().toString(36), a: BT.encodeOps(keep) }; if (!base.a) delete base.a; if (!base.g) delete base.g; if (!base.test) delete base.test;   // a self-test stays a self-test, so its steps replay the same way
   Q = base; history.replaceState(null, '', buildHash()); load();
 };
 
